@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Cubo Mágico 3D - Quadradinhos Brancos | Arestas Pretas | Fundo Preto</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 18px;
+            border-radius: 10px;
+            pointer-events: none;
+            z-index: 10;
+            font-size: 14px;
+            font-weight: 500;
+            backdrop-filter: blur(5px);
+            border-left: 3px solid #ffffff;
+            font-family: monospace;
+        }
+        #controls-note {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: rgba(255,255,255,0.6);
+            background: rgba(0,0,0,0.6);
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            pointer-events: none;
+            font-family: monospace;
+            backdrop-filter: blur(4px);
+        }
+        @media (max-width: 600px) {
+            #info { font-size: 10px; top: 10px; left: 10px; padding: 6px 12px; }
+            #controls-note { font-size: 9px; bottom: 10px; left: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        🧊 CUBO MÁGICO | Quadradinhos BRANCOS | Arestas PRETAS | Fundo PRETO
+    </div>
+    <div id="controls-note">
+        🖱️ Arraste para girar | Botão direito + arrastar para mover | Scroll para zoom
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- Configuração da Cena ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000); // Fundo preto absoluto
+        
+        // --- Câmera ---
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(4.5, 3.5, 5);
+        camera.lookAt(0, 0, 0);
+        
+        // --- Renderizador WebGL ---
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+        
+        // --- Controles Orbitais para interação livre 3D ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+        controls.rotateSpeed = 1.5;
+        controls.zoomSpeed = 1.2;
+        controls.panSpeed = 0.8;
+        controls.enableZoom = true;
+        controls.enablePan = true;
+        controls.target.set(0, 0, 0);
+        
+        // --- ILUMINAÇÃO: Usamos luz ambiente forte e luzes direcionais para garantir que os brancos fiquem bem iluminados,
+        // mas como usaremos MeshStandardMaterial com bordas pretas, precisamos de boa iluminação para realçar os brancos.
+        
+        // Luz ambiente branca forte
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+        scene.add(ambientLight);
+        
+        // Luz direcional principal vindo de cima e lateral
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        mainLight.position.set(3, 5, 2);
+        scene.add(mainLight);
+        
+        // Luz de preenchimento vindo de trás
+        const backLight = new THREE.DirectionalLight(0xffffff, 0.7);
+        backLight.position.set(-2, 1, -4);
+        scene.add(backLight);
+        
+        // Luz lateral direita
+        const rightLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        rightLight.position.set(4, 1, 2);
+        scene.add(rightLight);
+        
+        // Luz lateral esquerda
+        const leftLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        leftLight.position.set(-4, 1, 2);
+        scene.add(leftLight);
+        
+        // Luz de baixo para iluminar as faces inferiores
+        const bottomLight = new THREE.PointLight(0xffffff, 0.5);
+        bottomLight.position.set(0, -3, 0);
+        scene.add(bottomLight);
+        
+        // Luz de cima reforçada
+        const topLight = new THREE.PointLight(0xffffff, 0.6);
+        topLight.position.set(0, 4, 0);
+        scene.add(topLight);
+        
+        // --- Configuração dos cubinhos (cubies) ---
+        // Cada cubinho terá:
+        // - Face branca (MeshStandardMaterial branco com acabamento fosco)
+        // - Arestas pretas (EdgesGeometry com LineBasicMaterial preto)
+        // - Espaçamento aumentado entre cubinhos para destacar cada quadradinho
+        
+        const CUBE_SIZE = 0.88;      // Tamanho do cubo (menor para dar espaçamento visível)
+        const SPACING = 1.0;         // Distância entre centros dos cubos (espaçamento total = SPACING - CUBE_SIZE)
+        const GAP = SPACING - CUBE_SIZE; // Espaço visível entre cubinhos (0.12 de fundo preto)
+        
+        // Material branco para as faces dos cubinhos (com acabamento levemente fosco para não gerar reflexos agressivos)
+        const whiteMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.4,
+            metalness: 0.05,
+            emissive: 0x000000,
+            flatShading: false
+        });
+        
+        // Material preto para as arestas (linhas)
+        const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x000000 });
+        
+        // Função para criar um cubinho com suas arestas pretas
+        function createCubieWithEdges(x, y, z) {
+            const group = new THREE.Group();
+            
+            // Geometria do cubo
+            const geometry = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+            
+            // Mesh principal (faces brancas)
+            const cubeMesh = new THREE.Mesh(geometry, whiteMaterial);
+            cubeMesh.castShadow = true;
+            cubeMesh.receiveShadow = false;
+            group.add(cubeMesh);
+            
+            // Adicionar arestas pretas em volta do cubo
+            const edgesGeo = new THREE.EdgesGeometry(geometry);
+            const wireframe = new THREE.LineSegments(edgesGeo, edgeMaterial);
+            group.add(wireframe);
+            
+            // Posicionar o grupo no grid 3x3 com espaçamento
+            group.position.set(x * SPACING, y * SPACING, z * SPACING);
+            
+            return group;
+        }
+        
+        // Posições dos cubinhos: -1, 0, 1 (formando um cubo 3x3x3)
+        const positions = [-1, 0, 1];
+        const cubies = [];
+        
+        // Criar todos os 27 cubinhos com arestas pretas
+        for (const x of positions) {
+            for (const y of positions) {
+                for (const z of positions) {
+                    const cubie = createCubieWithEdges(x, y, z);
+                    scene.add(cubie);
+                    cubies.push(cubie);
+                }
+            }
+        }
+        
+        // --- Opcional: Adicionar um leve brilho especular suave nos cubinhos? 
+        // Não vamos adicionar nada extra para manter o visual limpo.
+        
+        // --- Para dar um efeito mais "cubo mágico" e destacar ainda mais as arestas,
+        // podemos adicionar um pequeno ponto de luz dinâmico que segue a câmera? Não necessário.
+        
+        // --- Ajuste fino de iluminação para garantir que os brancos fiquem vibrantes ---
+        // A luz ambiente já garante que as áreas menos iluminadas não fiquem escuras demais.
+        
+        // --- Para realçar o espaçamento entre cubinhos, o fundo preto aparece naturalmente nos gaps,
+        // criando um contraste bonito entre os quadradinhos brancos e o fundo.
+        
+        // --- Animação e loop de renderização ---
+        function animate() {
+            // Atualiza os controles (para damping e suavidade)
+            controls.update();
+            
+            // Renderiza a cena
+            renderer.render(scene, camera);
+            
+            // Próximo frame
+            requestAnimationFrame(animate);
+        }
+        
+        animate();
+        
+        // --- Redimensionamento responsivo da janela ---
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // --- Pequeno helper visual: mostrar no console que tudo está pronto ---
+        console.log('Cubo Mágico 3D carregado!');
+        console.log(`- ${cubies.length} cubinhos brancos com arestas pretas`);
+        console.log(`- Espaçamento entre cubinhos: ${GAP.toFixed(3)} unidades`);
+        console.log('- Fundo preto | Arraste para interagir livremente em 3D');
+        
+        // --- Informações adicionais sobre o espaçamento para o usuário (via console) ---
+        console.log(`✨ Visual: Cada quadradinho branco tem bordas pretas e há um espaçamento de ${(GAP * 10).toFixed(1)}mm (escala relativa) entre eles.`);
+    </script>
+</body>
+</html>
